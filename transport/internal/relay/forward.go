@@ -12,15 +12,21 @@ import (
 	fhttp "github.com/bogdanfinn/fhttp"
 )
 
+// A lane marker tells the operator which browser sent a request. Caido keeps it
+// in the stored request; removing it here, rather than with a Match & Replace
+// rule, avoids Caido storing a second, rewritten copy of every marked request.
+const headerLaneMarker = "X-PwnFox-Color"
+
 var internalHeaderNames = map[string]struct{}{
-	strings.ToLower(headerToken):   {},
-	strings.ToLower(headerScheme):  {},
-	strings.ToLower(headerHost):    {},
-	strings.ToLower(headerPort):    {},
-	strings.ToLower(headerProfile): {},
-	strings.ToLower(headerTrace):   {},
-	strings.ToLower(headerMaxBody): {},
-	strings.ToLower(headerEgress):  {},
+	strings.ToLower(headerToken):      {},
+	strings.ToLower(headerScheme):     {},
+	strings.ToLower(headerHost):       {},
+	strings.ToLower(headerPort):       {},
+	strings.ToLower(headerProfile):    {},
+	strings.ToLower(headerTrace):      {},
+	strings.ToLower(headerMaxBody):    {},
+	strings.ToLower(headerEgress):     {},
+	strings.ToLower(headerLaneMarker): {},
 }
 
 var fixedHopHeaders = map[string]struct{}{

@@ -1,6 +1,7 @@
 // Executed only in the project-owned, network-isolated Docker fixture.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { createInterface } from "node:readline";
@@ -158,7 +159,7 @@ async function toggleRule(enabled) {
   await saveState();
 }
 
-async function capture(host) {
+async function capture(host, path) {
   const { port } = JSON.parse(await readFile("/tmp/origin.json"));
   const ca = await (await fetch(`${base}/ca.crt`)).text();
   const socket = await new Promise((resolve, reject) => {
@@ -191,11 +192,12 @@ async function capture(host) {
         {
           host,
           port,
-          path: "/capture",
+          path,
           agent,
           headers: {
             "Sec-Fetch-Dest": "document",
             "Sec-Fetch-Mode": "navigate",
+            "x-PwnFox-Color": "blue",
           },
         },
         (response) => {
@@ -231,9 +233,67 @@ async function capture(host) {
 const grease = (value) =>
   (value & 0x0f0f) === 0x0a0a && value >> 8 === (value & 255);
 
-async function assertCapture(host, shaped) {
+// Caido stores a Match & Replace edit as a second linked row. The plugin must
+// keep the lane marker off the wire without adding such a row itself.
+async function assertStoredOnce(path) {
+  const read = async () => {
+    const data = await graphql(`
+      query {
+        requests(last: 50) {
+          edges {
+            node {
+              id
+              path
+              edited
+              alteration
+            }
+          }
+        }
+      }
+    `);
+    return data.requests.edges
+      .map(({ node }) => node)
+      .filter((node) => node.path === path);
+  };
+  await waitFor(async () => assert((await read()).length > 0, "not stored"));
+  await sleep(500);
+  const rows = await read();
+  assert.equal(rows.length, 1, "one send must leave one stored request");
+  assert.equal(rows[0].edited, false);
+  assert.equal(rows[0].alteration, "NONE");
+  const data = await graphql(
+    `
+      query ($id: ID!) {
+        request(id: $id) {
+          raw
+        }
+      }
+    `,
+    { id: rows[0].id },
+  );
+  const raw = Buffer.from(data.request.raw, "base64").toString();
+  assert(
+    raw.includes("x-PwnFox-Color: blue\r\n"),
+    "stored request lost its lane marker",
+  );
+  assert(
+    !raw.toLowerCase().includes("x-caido-impersonate-"),
+    "stored request exposes private routing headers",
+  );
+}
+
+async function assertCapture(host, shaped, hooked) {
   await rpc("clearActivity");
-  const observation = await capture(host);
+  const path = `/capture/${randomUUID()}`;
+  const observation = await capture(host, path);
+  assert.deepEqual(
+    observation.headers
+      .filter(([name]) => name.toLowerCase() === "x-pwnfox-color")
+      .map(([, value]) => value),
+    hooked ? [] : ["blue"],
+    "a lane marker must not pass through the plugin to the origin",
+  );
+  await assertStoredOnce(path);
   const ciphers = observation.tls.ciphers;
   assert.equal(ciphers.length, shaped ? 16 : 31);
   assert.equal(ciphers.some(grease), shaped);
@@ -391,7 +451,12 @@ if (action === "serve") {
       state.rules,
       "startup changed rule configuration or rank",
     );
-    await assertCapture("127.0.0.1", action === "assert-shaped");
-    await assertCapture("localhost", false);
+    // A disabled rule and the excluded host never reach the plugin's hook.
+    await assertCapture(
+      "127.0.0.1",
+      action === "assert-shaped",
+      action !== "assert-disabled-rule",
+    );
+    await assertCapture("localhost", false, false);
   } else throw new Error(`Unknown action: ${action}`);
 }

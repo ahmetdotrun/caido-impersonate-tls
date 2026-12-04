@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -221,6 +222,56 @@ func TestForwardPreservesWebSocketUpgradeHeaders(t *testing.T) {
 		if !strings.Contains(joined, expected) {
 			t.Fatalf("missing %q in forwarded handshake:\n%s", expected, joined)
 		}
+	}
+}
+
+func TestForwardRemovesLaneMarker(t *testing.T) {
+	seen := make(chan http.Header, 1)
+	origin := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		seen <- request.Header.Clone()
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer origin.Close()
+	host, port, err := net.SplitHostPort(origin.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("split origin address: %v", err)
+	}
+
+	for name, upgrade := range map[string][]header{
+		"http": nil,
+		"websocket": {
+			{Name: "Connection", Value: "Upgrade"},
+			{Name: "Upgrade", Value: "websocket"},
+			{Name: "Sec-WebSocket-Version", Value: "13"},
+			{Name: "Sec-WebSocket-Key", Value: "dGhlIHNhbXBsZSBub25jZQ=="},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := &incomingRequest{
+				Method:     http.MethodGet,
+				RequestURI: "/",
+				Protocol:   "HTTP/1.1",
+				Headers: append([]header{
+					{Name: "Host", Value: net.JoinHostPort(host, port)},
+					{Name: "x-pwnfox-COLOR", Value: "blue"},
+					{Name: "X-Kept", Value: "yes"},
+					{Name: "X-PwnFox-Color", Value: "red"},
+				}, upgrade...),
+			}
+			response, err := forward(newClientPool(), request, routeMetadata{Scheme: "http", Host: host, Port: port, Profile: "chrome_157_cft_PSK"})
+			if err != nil {
+				t.Fatalf("forward: %v", err)
+			}
+			response.Body.Close()
+
+			headers := <-seen
+			if values := headers.Values(headerLaneMarker); len(values) != 0 {
+				t.Fatalf("lane marker reached the origin: %q", values)
+			}
+			if headers.Get("X-Kept") != "yes" {
+				t.Fatalf("neighboring header was not forwarded: %v", headers)
+			}
+		})
 	}
 }
 

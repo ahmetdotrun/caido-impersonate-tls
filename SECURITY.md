@@ -17,7 +17,7 @@ The GitHub Actions build intentionally:
 
 ## Runtime boundary
 
-The forwarding transport binds only to loopback, selects an ephemeral port, requires a random per-process token, strips all private routing headers, rejects CONNECT, and verifies target certificates. The token is exchanged through a mode-`0600` one-time file that the helper removes before readiness. A separate ownership heartbeat makes the helper exit after the plugin stops refreshing it.
+The forwarding transport binds only to loopback, selects an ephemeral port, requires a random per-process token, strips all private routing headers and lane markers, rejects CONNECT, and verifies target certificates. The token is exchanged through a mode-`0600` one-time file that the helper removes before readiness. A separate ownership heartbeat makes the helper exit after the plugin stops refreshing it.
 
 A separate reject-only instance returns HTTP 503 on loopback while forwarding is stopped or disabled. It does not require authentication because it never forwards traffic or exposes configuration. Both instances use the verified bundled binary and ownership heartbeat. This avoids Caido 0.59.0's direct fallback after an upstream-hook exception.
 

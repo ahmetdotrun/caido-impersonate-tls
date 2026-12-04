@@ -33,6 +33,7 @@ Caido Proxy / Replay / Automate / Workflows
 - HTTPS with HTTP/2 or HTTP/1.1, plain HTTP, and WebSockets.
 - [HTTP/2 header profiles](docs/compatibility.md#http2-request-headers), with Chrome 157 ordering and missing `Priority` reconstruction.
 - [Named egress profiles](docs/egress.md) for authenticated HTTP/SOCKS5 proxies, with isolated connections and TLS sessions.
+- [Lane markers](docs/transport.md#lane-markers): `X-PwnFox-Color` stays in Caido's stored request and is removed before sending.
 - Activity showing the selected profile, response status, protocol, duration, and identity warnings.
 - A bundled transport that starts automatically, verifies target certificates, and blocks matching requests if it becomes unavailable.
 

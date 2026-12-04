@@ -43,6 +43,18 @@ Settings reads/writes and start/stop operations execute in order. Settings files
 
 The [compatibility guide](compatibility.md) explains measured profiles and the behavior Caido can change before a request reaches the relay.
 
+## Lane markers
+
+Available in v0.5.1 and later.
+
+`X-PwnFox-Color` tells the operator which browser sent a request. The plugin removes it, in any letter case, from every request its upstream hook receives. Caido keeps it in the stored request, so the row can still be colored and Replay sends the same marker again.
+
+- Shaping enabled: the native transport drops the marker from HTTP, HTTPS, and WebSocket handshakes.
+- Shaping disabled: the backend hands the request back without the marker and Caido sends it on its own transport.
+- Requests that match no enabled Upstream Plugin rule never reach the plugin and keep the marker.
+
+Do not also remove the marker with a Match & Replace rule. Caido stores a request rewritten by a rule [as two rows](compatibility.md#match--replace-edits-are-stored-twice); without the rule, each send leaves one stored request. The plugin does not color rows itself.
+
 ## Timeouts and capacity
 
 Uploads and responses stream with bounded relay memory. Active transfers have no fixed total lifetime.

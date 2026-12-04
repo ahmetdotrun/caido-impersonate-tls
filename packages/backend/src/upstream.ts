@@ -16,6 +16,10 @@ const INTERNAL_HEADERS = {
   maxBody: "X-Caido-Impersonate-Max-Body-Bytes",
 } as const;
 
+// A lane marker identifies the sending browser to the operator. The transport
+// strips it; Caido's stored request keeps it for coloring and Replay.
+const LANE_MARKER_HEADER = "X-PwnFox-Color";
+
 export function createUpstreamHandler(
   transport: TransportService,
   getSettings: () => Settings,
@@ -26,7 +30,7 @@ export function createUpstreamHandler(
   request: RequestSpecRaw,
 ) => Promise<
   | {
-      connection: Connection;
+      connection?: Connection;
       request: RequestSpec;
     }
   | undefined
@@ -50,7 +54,13 @@ export function createUpstreamHandler(
       if (spec.getHeader("X-Morpheus-Egress") !== undefined) {
         return reject();
       }
-      return undefined;
+      if (spec.getHeader(LANE_MARKER_HEADER) === undefined) {
+        return undefined;
+      }
+      // Caido sends this override on its own transport without storing it, so
+      // the marker stays off the wire while shaping is disabled.
+      spec.removeHeader(LANE_MARKER_HEADER);
+      return { request: spec };
     }
 
     const scheme = request.getTls() ? "https" : "http";

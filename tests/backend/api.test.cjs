@@ -101,6 +101,19 @@ test("helper readiness, shaping enablement and Activity remain distinct through 
       })
     ).connection,
   );
+  // Disabled shaping still keeps a lane marker off Caido's own transport.
+  const removed = [];
+  const unmarked = await upstream(sdk, {
+    ...request,
+    toSpec: () => ({
+      ...spec,
+      getHeader: (name) => (name === "X-PwnFox-Color" ? ["blue"] : undefined),
+      removeHeader: (name) => removed.push(name),
+    }),
+  });
+  assert.equal(unmarked.connection, undefined);
+  assert.equal(unmarked.request.getMethod(), "GET");
+  assert.deepEqual(removed, ["X-PwnFox-Color"]);
   assert.deepEqual(handlers.getActivity(sdk), { kind: "Ok", value: [] });
 
   const configured = await handlers.updateSettings(sdk, {

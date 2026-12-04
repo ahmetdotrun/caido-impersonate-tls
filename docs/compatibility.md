@@ -69,6 +69,14 @@ The persistent restart regression checks destination ClientHello and HTTP/2, com
 
 Caido **0.59.0** logged a thrown upstream-hook exception and then sent the request using its own transport in a controlled test. A thrown error does not block routing in that build. The current backend instead returns a private connection serving HTTP 503 when settings cannot be read, the helper is stopped/unreachable, or a named egress request arrives while shaping is disabled. That listener never forwards requests. Restart tests verify this behavior for HTTP and WebSocket handshakes.
 
+### Match & Replace edits are stored twice
+
+In controlled Caido **0.59.0** and **0.60.0** checks, a Match & Replace rule that removed `X-PwnFox-Color` left two linked rows per send, at most 1 ms apart: the original request (`edited: true`, with the header) and the rewritten request (`alteration: TAMPER`, without it). Both rows referenced the same response, and the origin received one request. A host excluded from the plugin's upstream rule was stored twice as well.
+
+Without that rule, a request routed through the plugin was stored once. The stored request kept its marker and contained none of the plugin's private routing headers; Caido does not store the request a hook returns.
+
+The plugin therefore [removes the marker itself](transport.md#lane-markers). This avoids the second row only when no Match & Replace rule rewrites the request.
+
 ### Browser-facing protocol and Priority
 
 In isolated Caido **0.59.0** checks, Chrome 157 negotiated HTTP/1.1 with Caido using both network stacks. Its requests omitted the `Priority` header sent on direct HTTP/2 navigation. The destination TLS and HTTP/2 settings and remaining ordered headers matched the direct capture.
